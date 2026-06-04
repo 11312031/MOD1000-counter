@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CPLD 四位數上數計數器硬體邏輯模擬器</title>
+    <style>
+        :root {
+            --bg-color: #0b0d16;
+            --card-bg: #151926;
+            --panel-bg: #0e111a;
+            --accent-color: #528bff;
+            --text-main: #f0f3f6;
+            --text-sub: #7d8da4;
+            --border-color: #242b3d;
+            
+            /* 七段顯示器發光顏色 */
+            --seg-off: #200808;
+            --seg-on: #ff3b30;
+            --seg-glow: rgba(255, 59, 48, 0.65);
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            margin: 0 0 6px 0;
+            font-size: 26px;
+            background: linear-gradient(135deg, #528bff, #3bc5ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            color: var(--text-sub);
+            font-size: 13px;
+            margin: 0;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 24px;
+            max-width: 1200px;
+            width: 100%;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+
+        /* 實驗開發板主體 */
+        .board-card {
+            background-color: var(--card-bg);
+            border: 2px solid var(--border-color);
+            border-radius: 24px;
+            padding: 28px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 480px;
+            position: relative;
+        }
+
+        .board-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #4e5a78;
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            border: 1px solid #242b3d;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(0,0,0,0.2);
+        }
+
+        /* 實體 4位數七段顯示器模組 */
+        .display-module {
+            background-color: #05060a;
+            border: 3px solid #3c4556;
+            border-radius: 12px;
+            padding: 20px 25px;
+            display: flex;
+            gap: 15px;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.8), 0 4px 10px rgba(0,0,0,0.3);
+            margin-bottom: 30px;
+            position: relative;
+        }
+
+        /* 單個七段顯示器外殼 */
+        .digit-container {
+            position: relative;
+            width: 60px;
+            height: 100px;
+        }
+
+        /* SVG 精細七段顯示器段落繪製 */
+        .digit-svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .seg-path {
+            fill: var(--seg-off);
+            transition: fill 0.05s ease;
+        }
+
+        .seg-path.active {
+            fill: var(--seg-on);
+            filter: drop-shadow(0px 0px 4px var(--seg-glow));
+        }
+
+        /* DIG 導通指示燈 */
+        .com-indicator {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #222530;
+            transition: background-color 0.1s;
+        }
+        .com-indicator.active {
+            background-color: #a3be8c;
+            box-shadow: 0 0 8px #a3be8c;
+        }
+
+        /* 麵包板觸控按鍵 (Tactile Buttons) */
+        .buttons-section {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            margin-bottom: 15px;
+            gap: 25px;
+        }
+
+        .tactile-button-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+        }
+
+        .tactile-button {
+            width: 50px;
+            height: 50px;
+            background: radial-gradient(circle, #3e4451, #1e222b);
+            border: 3px solid #2d3139;
+            border-radius: 50%;
+            cursor: pointer;
+            position: relative;
+            box-shadow: 0 6px 0 #111318, 0 8px 15px rgba(0,0,0,0.4);
+            transition: all 0.1s ease;
+        }
+
+        .tactile-button:active, .tactile-button.pressed {
+            box-shadow: 0 1px 0 #111318, 0 2px 5px rgba(0,0,0,0.4);
+            transform: translateY(5px);
+            background: radial-gradient(circle, #2d3139, #111318);
+        }
+
+        /* 金屬蓋板按鍵顏色 */
+        .tactile-button::before {
+            content: '';
+            position: absolute;
+            top: 7px; left: 7px; right: 7px; bottom: 7px;
+            background-color: #528bff; /* 預設藍色 */
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-clk::before { background-color: #2ecc71; } /* 計數脈衝：綠色 */
+        .btn-rst::before { background-color: #e74c3c; } /* 重置：紅色 */
+
+        .btn-label {
+            font-size: 11px;
+            font-weight: bold;
+            color: var(--text-sub);
+            font-family: monospace;
+            text-align: center;
+        }
+
+        /* 儀表板控制端 */
+        .dashboard {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 24px;
+            width: 480px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .panel-section {
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 14px;
+            border: 1px solid #1f2334;
+        }
+
+        .panel-section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--accent-color);
+            margin-bottom: 10px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 8px;
+        }
+
+        .data-field {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            border-bottom: 1px dashed #1c2030;
+            padding-bottom: 4px;
+        }
+
+        .data-field:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .field-label { color: var(--text-sub); }
+        .field-value { font-weight: bold; }
+        .val-highlight { color: #3bc5ff; }
+        .val-state { color: #ffbe3b; }
+
+        .val-binary {
+            font-size: 11px;
+            color: #a3be8c;
+            background: #191d2c;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        /* 模擬自動加速計數控制器 */
+        .freq-controller {
+            display: flex;
+            gap: 8px;
+            margin-top: 5px;
+            flex-wrap: wrap;
+        }
+
+        .btn-freq {
+            flex: 1;
+            min-width: 60px;
+            padding: 8px 10px;
+            background-color: #24293f;
+            border: 1px solid #363d5a;
+            color: var(--text-sub);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .btn-freq.active {
+            background-color: var(--accent-color);
+            color: white;
+            border-color: var(--accent-color);
+            box-shadow: 0 0 10px rgba(82, 139, 255, 0.4);
+        }
+
+        /* 說明圖示 */
+        .info-panel {
+            font-size: 12px;
+            line-height: 1.5;
+            color: var(--text-sub);
+        }
+
+        /* 狀態指示燈 */
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #3b4252;
+            display: inline-block;
+        }
+        .status-dot.active {
+            background-color: #2ecc71;
+            box-shadow: 0 0 8px #2ecc71;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>CPLD 4位數上數計數器模擬器</h1>
+        <div class="subtitle">MAX II CPLD (EPM1270) 同步上數多工掃描與自動生成過濾</div>
+    </header>
+
+    <div class="main-container">
+        <!-- 實體開發板硬體外觀 -->
+        <div class="board-card">
+            <div class="board-title">CPLD Trainer Board (EPM1270T144C5)</div>
+            
+            <!-- 實體 4-Digit 七段顯示器 -->
+            <div class="display-module">
+                <!-- 第一位 (千位數 DIG3) -->
+                <div class="digit-container">
+                    <div id="dig3-led" class="com-indicator"></div>
+                    <svg class="digit-svg" viewBox="0 0 60 100" id="digit3">
+                        <!-- a --> <path id="d3-sega" class="seg-path" d="M 12,8  L 48,8  L 42,14 L 18,14 Z" />
+                        <!-- b --> <path id="d3-segb" class="seg-path" d="M 49,9  L 49,45 L 43,41 L 43,15 Z" />
+                        <!-- c --> <path id="d3-segc" class="seg-path" d="M 49,51 L 49,87 L 43,81 L 43,55 Z" />
+                        <!-- d --> <path id="d3-segd" class="seg-path" d="M 12,88 L 48,88 L 42,82 L 18,82 Z" />
+                        <!-- e --> <path id="d3-sege" class="seg-path" d="M 11,51 L 11,87 L 17,81 L 17,55 Z" />
+                        <!-- f --> <path id="d3-segf" class="seg-path" d="M 11,9  L 11,45 L 17,41 L 17,15 Z" />
+                        <!-- g --> <path id="d3-segg" class="seg-path" d="M 14,46 L 46,46 L 40,51 L 20,51 L 14,46 Z" />
+                        <!-- DP (此專案不啟用) --><circle id="d3-segdp" class="seg-path" cx="54" cy="88" r="3.5" />
+                    </svg>
+                </div>
+
+                <!-- 第二位 (百位數 DIG2) -->
+                <div class="digit-container">
+                    <div id="dig2-led" class="com-indicator"></div>
+                    <svg class="digit-svg" viewBox="0 0 60 100" id="digit2">
+                        <!-- a --> <path id="d2-sega" class="seg-path" d="M 12,8  L 48,8  L 42,14 L 18,14 Z" />
+                        <!-- b --> <path id="d2-segb" class="seg-path" d="M 49,9  L 49,45 L 43,41 L 43,15 Z" />
+                        <!-- c --> <path id="d2-segc" class="seg-path" d="M 49,51 L 49,87 L 43,81 L 43,55 Z" />
+                        <!-- d --> <path id="d2-segd" class="seg-path" d="M 12,88 L 48,88 L 42,82 L 18,82 Z" />
+                        <!-- e --> <path id="d2-sege" class="seg-path" d="M 11,51 L 11,87 L 17,81 L 17,55 Z" />
+                        <!-- f --> <path id="d2-segf" class="seg-path" d="M 11,9  L 11,45 L 17,41 L 17,15 Z" />
+                        <!-- g --> <path id="d2-segg" class="seg-path" d="M 14,46 L 46,46 L 40,51 L 20,51 L 14,46 Z" />
+                        <!-- DP --><circle id="d2-segdp" class="seg-path" cx="54" cy="88" r="3.5" />
+                    </svg>
+                </div>
+
+                <!-- 第三位 (十位數 DIG1) -->
+                <div class="digit-container">
+                    <div id="dig1-led" class="com-indicator"></div>
+                    <svg class="digit-svg" viewBox="0 0 60 100" id="digit1">
+                        <!-- a --> <path id="d1-sega" class="seg-path" d="M 12,8  L 48,8  L 42,14 L 18,14 Z" />
+                        <!-- b --> <path id="d1-segb" class="seg-path" d="M 49,9  L 49,45 L 43,41 L 43,15 Z" />
+                        <!-- c --> <path id="d1-segc" class="seg-path" d="M 49,51 L 49,87 L 43,81 L 43,55 Z" />
+                        <!-- d --> <path id="d1-segd" class="seg-path" d="M 12,88 L 48,88 L 42,82 L 18,82 Z" />
+                        <!-- e --> <path id="d1-sege" class="seg-path" d="M 11,51 L 11,87 L 17,81 L 17,55 Z" />
+                        <!-- f --> <path id="d1-segf" class="seg-path" d="M 11,9  L 11,45 L 17,41 L 17,15 Z" />
+                        <!-- g --> <path id="d1-segg" class="seg-path" d="M 14,46 L 46,46 L 40,51 L 20,51 L 14,46 Z" />
+                        <!-- DP --><circle id="d1-segdp" class="seg-path" cx="54" cy="88" r="3.5" />
+                    </svg>
+                </div>
+
+                <!-- 第四位 (個位數 DIG0) -->
+                <div class="digit-container">
+                    <div id="dig0-led" class="com-indicator"></div>
+                    <svg class="digit-svg" viewBox="0 0 60 100" id="digit0">
+                        <!-- a --> <path id="d0-sega" class="seg-path" d="M 12,8  L 48,8  L 42,14 L 18,14 Z" />
+                        <!-- b --> <path id="d0-segb" class="seg-path" d="M 49,9  L 49,45 L 43,41 L 43,15 Z" />
+                        <!-- c --> <path id="d0-segc" class="seg-path" d="M 49,51 L 49,87 L 43,81 L 43,55 Z" />
+                        <!-- d --> <path id="d0-segd" class="seg-path" d="M 12,88 L 48,88 L 42,82 L 18,82 Z" />
+                        <!-- e --> <path id="d0-sege" class="seg-path" d="M 11,51 L 11,87 L 17,81 L 17,55 Z" />
+                        <!-- f --> <path id="d0-segf" class="seg-path" d="M 11,9  L 11,45 L 17,41 L 17,15 Z" />
+                        <!-- g --> <path id="d0-segg" class="seg-path" d="M 14,46 L 46,46 L 40,51 L 20,51 L 14,46 Z" />
+                        <!-- DP --><circle id="d0-segdp" class="seg-path" cx="54" cy="88" r="3.5" />
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 實體按鍵控制組 (CLK, RESET) -->
+            <div class="buttons-section">
+                <!-- CLK: 送出外部計數脈波 (上升沿觸發) -->
+                <div class="tactile-button-wrapper">
+                    <div id="btn-clk" class="tactile-button btn-clk" onmousedown="pressCLK()" onmouseup="releaseCLK()" onmouseleave="releaseCLK()" ontouchstart="pressCLK()" ontouchend="releaseCLK()"></div>
+                    <span class="btn-label">CLK (PIN_11)</span>
+                    <span class="btn-label" style="font-size:9px; color:#2ecc71;">外部計數脈波</span>
+                </div>
+
+                <!-- RESET: 異步重置控制 -->
+                <div class="tactile-button-wrapper">
+                    <div id="btn-rst" class="tactile-button btn-rst" onmousedown="pressReset()" onmouseup="releaseReset()" onmouseleave="releaseReset()" ontouchstart="pressReset()" ontouchend="releaseReset()"></div>
+                    <span class="btn-label">RESET (PIN_12)</span>
+                    <span class="btn-label" style="font-size:9px; color:#e74c3c;">非同步重置 (高電位有效)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：資料觀測暫存器與硬體資訊面板 -->
+        <div class="dashboard">
+            <!-- 自動時脈生成 / 加速器控制器 -->
+            <div class="panel-section" style="border-left: 4px solid var(--accent-color);">
+                <div class="panel-section-title">⚡ 外部計數脈衝 (CLK) 自動發生速度</div>
+                <div class="freq-controller">
+                    <button id="speed-1" class="btn-freq" onclick="setAutoSpeed(1)">1 Hz (正常)</button>
+                    <button id="speed-10" class="btn-freq" onclick="setAutoSpeed(10)">10 Hz (倍速)</button>
+                    <button id="speed-100" class="btn-freq" onclick="setAutoSpeed(100)">100 Hz (高速)</button>
+                    <button id="speed-1000" class="btn-freq" onclick="setAutoSpeed(1000)">1 kHz (極速)</button>
+                </div>
+                <div class="info-panel" style="margin-top: 10px;">
+                    💡 <b>提示：</b>多工掃描已鎖定在 <b>10kHz</b> 以獲得完美無閃爍的顯示。您可以點擊上方按鈕自動注入時脈（<b>再次點擊已啟動的按鈕可關閉並回到手動按壓模式</b>），極速測試計數器自 <b>0000 穩定累加至 0999 </b> 後，在到達 <b>1000</b> 的瞬間自動歸零。
+                </div>
+            </div>
+
+            <!-- 同步網域與亞穩態預防觀測 -->
+            <div class="panel-section">
+                <div class="panel-section-title">
+                    <span id="osc-dot" class="status-dot"></span>
+                    外部異步訊號同步化 (FF Synchronizer)
+                </div>
+                <div class="data-grid">
+                    <div class="data-field">
+                        <span class="field-label">外部異步 CLK 輸入:</span>
+                        <span id="val-ext-clk" class="field-value">0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">第一階同步暫存器 (count_ff0):</span>
+                        <span id="val-ff0" class="field-value val-binary">1'b0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">第二階同步暫存器 (count_ff1):</span>
+                        <span id="val-ff1" class="field-value val-binary">1'b0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">邊緣檢測延遲器 (count_ff1_d):</span>
+                        <span id="val-ff1-d" class="field-value val-binary">1'b0</span>
+                    </div>
+                    <div class="data-field" style="border-top:1px dashed #1c2030; padding-top:6px; margin-top:4px;">
+                        <span class="field-label">提取之上升沿脈衝 (count_tick):</span>
+                        <span id="val-count-tick" class="field-value val-state" style="color: #7d8da4;">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BCD 計數器內部資料暫存器 -->
+            <div class="panel-section">
+                <div class="panel-section-title">BCD 計數器數值 (Registers)</div>
+                <div class="data-grid">
+                    <div class="data-field">
+                        <span class="field-label">千位數暫存器 (bcd3):</span>
+                        <span id="reg-bcd3" class="field-value val-highlight">0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">百位數暫存器 (bcd2):</span>
+                        <span id="reg-bcd2" class="field-value val-highlight">0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">十位數暫存器 (bcd1):</span>
+                        <span id="reg-bcd1" class="field-value val-highlight">0</span>
+                    </div>
+                    <div class="data-field">
+                        <span class="field-label">個位數暫存器 (bcd0):</span>
+                        <span id="reg-bcd0" class="field-value val-highlight">0</span>
+                    </div>
+                    <div class="data-field" style="border-top:1px solid #1f2334; padding-top:6px; margin-top:4px;">
+                        <span class="field-label">四位數合併總值 (0 ~ 999):</span>
+                        <span id="reg-total" class="field-value" style="font-size:16px; color:#2ecc71;">0000</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 實體硬體 Pins 觀測區 -->
+            <div class="panel-section" style="border-left: 4px solid #a3be8c;">
+                <div class="panel-section-title" style="color: #a3be8c;">實體晶片 I/O 接腳輸出 (Pins)</div>
+                <div class="data-grid">
+                    <div class="data-field">
+                        <span class="field-label">4位共陽極選擇控制 (dig3 ~ dig0):</span>
+                        <span id="pin-dig" class="field-value val-binary">4'b1111</span>
+                    </div>
+                    <div class="data-field" style="font-size:11px; color:var(--text-sub);">
+                        <span>(dig3~dig0) 0代表選中導通點亮，1代表截止</span>
+                    </div>
+                    <div class="data-field" style="border-top:1px dashed #1c2030; padding-top:6px; margin-top:4px;">
+                        <span class="field-label">段控制引腳輸出 (seg_a ~ seg_g):</span>
+                        <span id="pin-seg" class="field-value val-binary">7'b1111111</span>
+                    </div>
+                    <div class="data-field" style="font-size:11px; color:var(--text-sub);">
+                        <span>排列：{seg_a, seg_b, seg_c, seg_d, seg_e, seg_f, seg_g} (0亮 1滅)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // CPLD 內部硬體暫存器配置 (同 Verilog 完全一致)
+        // ============================================================
+        let reset = 0; // input reset (高電位有效)
+        let clk = 0;   // input clk (外部計數時脈)
+
+        // BCD 計數器暫存器
+        let bcd0 = 0; // bcd0 (個位)
+        let bcd1 = 0; // bcd1 (十位)
+        let bcd2 = 0; // bcd2 (百位)
+        let bcd3 = 0; // bcd3 (千位)
+
+        // 同步暫存器網域
+        let count_ff0 = 0;
+        let count_ff1 = 0;
+        let count_ff1_d = 0;
+
+        // 多工掃描控制單元
+        let scan_div_cnt = 0;
+        let scan_sel = 0;
+        let seg_reg = 127; // 7'b1111111 (全滅)
+        let dig_reg = 15;  // 4'b1111 (全滅)
+
+        // Verilog 參數
+        const DIGIT_ACTIVE_LOW = 1;
+        
+        // 為了讓 JavaScript 動態掃描流暢且穩定，我們將多工掃描除頻常數調整為 10
+        // 這樣既可以固定維持在 10kHz 下運算，同時能以超高更新頻率消除肉眼閃爍感。
+        const SCAN_DIV = 10; 
+
+        // 模擬控制與自動計數器
+        let autoFreq = 0; // 0 (手動), 1, 10, 100, 1000 Hz
+        let autoTimer = null;
+        let lastTime = performance.now();
+        let tickAccumulator = 0;
+
+        // 用於讓網頁視覺更好捕捉到 count_tick (0.1ms) 瞬發脈衝的閃爍機制 (50毫秒)
+        let tickBlinkTimer = 0;
+
+        // UFM 內部振盪器頻率設定為 10,000Hz (10kHz 多工切換)
+        const targetFreq = 10000;
+
+        // ============================================================
+        // 共陽極七段解碼解譯 (低電位 0 亮，1 滅)
+        // ============================================================
+        function bcd_to_7seg_ca(bcd_val) {
+            switch(bcd_val) {
+                case 0: return 0b0000001; // a~g
+                case 1: return 0b1001111;
+                case 2: return 0b0010010;
+                case 3: return 0b0000110;
+                case 4: return 0b1001100;
+                case 5: return 0b0100100;
+                case 6: return 0b0100000;
+                case 7: return 0b0001111;
+                case 8: return 0b0000000;
+                case 9: return 0b0000100;
+                default: return 0b1111111; // 全滅
+            }
+        }
+
+        // ============================================================
+        // 核心硬體邏輯：單個 posedge scan_clk 脈衝運算 (高精度同步與並行賦值模擬)
+        // ============================================================
+        function cpld_hardware_tick() {
+            // --- 1. 預定義暫存器的新狀態 (完全仿真 Verilog 邊緣觸發並行賦值 <=) ---
+            let next_count_ff0 = count_ff0;
+            let next_count_ff1 = count_ff1;
+            let next_count_ff1_d = count_ff1_d;
+
+            if (reset === 1) {
+                next_count_ff0 = 0;
+                next_count_ff1 = 0;
+                next_count_ff1_d = 0;
+            } else {
+                next_count_ff0 = clk;
+                next_count_ff1 = count_ff0;     // 取得上一週期 (Tick) 的 count_ff0
+                next_count_ff1_d = count_ff1;   // 取得上一週期 (Tick) 的 count_ff1
+            }
+
+            // 邊緣檢測提取 (count_tick = count_ff1 & ~count_ff1_d)
+            // 基於前一次狀態的並行運算
+            let count_tick = (count_ff1 === 1 && count_ff1_d === 0) ? 1 : 0;
+
+            // BCD 上數計數器新狀態預計
+            let next_bcd0 = bcd0;
+            let next_bcd1 = bcd1;
+            let next_bcd2 = bcd2;
+            let next_bcd3 = bcd3;
+
+            if (reset === 1) {
+                next_bcd0 = 0;
+                next_bcd1 = 0;
+                next_bcd2 = 0;
+                next_bcd3 = 0;
+            } else if (count_tick === 1) {
+                // 為了視覺更好捕捉，啟動 count_tick UI 閃爍計時器
+                tickBlinkTimer = 50; 
+
+                // 模 1001 判斷：當數值在 1000 的瞬間歸零 (bcd3=1, bcd2=0, bcd1=0, bcd0=0)
+                if (bcd3 === 1 && bcd2 === 0 && bcd1 === 0 && bcd0 === 0) {
+                    next_bcd0 = 0;
+                    next_bcd1 = 0;
+                    next_bcd2 = 0;
+                    next_bcd3 = 0;
+                } else {
+                    // 串接型進位 (BCD Carry Logic)
+                    if (bcd0 === 9) {
+                        next_bcd0 = 0;
+                        if (bcd1 === 9) {
+                            next_bcd1 = 0;
+                            if (bcd2 === 9) {
+                                next_bcd2 = 0;
+                                next_bcd3 = (bcd3 + 1) & 0xF;
+                            } else {
+                                next_bcd2 = bcd2 + 1;
+                            }
+                        } else {
+                            next_bcd1 = bcd1 + 1;
+                        }
+                    } else {
+                        next_bcd0 = bcd0 + 1;
+                    }
+                }
+            }
+
+            // 多工掃描除頻計數器新狀態預計
+            let scan_tick = (scan_div_cnt === (SCAN_DIV - 1)) ? 1 : 0;
+            let next_scan_div_cnt = scan_div_cnt;
+
+            if (reset === 1) {
+                next_scan_div_cnt = 0;
+            } else {
+                if (scan_tick === 1) {
+                    next_scan_div_cnt = 0;
+                } else {
+                    next_scan_div_cnt = (scan_div_cnt + 1) & 0xFFFF;
+                }
+            }
+
+            // 多工位數選擇器新狀態
+            let next_scan_sel = scan_sel;
+            let next_seg_reg = seg_reg;
+            let next_dig_reg = dig_reg;
+
+            let scan_sel_next = (scan_sel === 3) ? 0 : (scan_sel + 1);
+            let cur_bcd = 0;
+            if (scan_sel_next === 0)      cur_bcd = bcd0;
+            else if (scan_sel_next === 1) cur_bcd = bcd1;
+            else if (scan_sel_next === 2) cur_bcd = bcd2;
+            else                          cur_bcd = bcd3;
+
+            let dig_onehot = (1 << scan_sel_next) & 0x0F;
+            let dig_drive = DIGIT_ACTIVE_LOW === 1 ? (~dig_onehot & 0x0F) : dig_onehot;
+
+            if (reset === 1) {
+                next_scan_sel = 0;
+                next_seg_reg = 0b0000001; // 顯示 '0'
+                next_dig_reg = DIGIT_ACTIVE_LOW === 1 ? 0b1110 : 0b0001;
+            } else if (scan_tick === 1) {
+                next_scan_sel = scan_sel_next;
+                next_seg_reg = bcd_to_7seg_ca(cur_bcd);
+                next_dig_reg = dig_drive;
+            }
+
+            // --- 2. 時脈沿來臨：同步將所有新狀態寫入實體暫存器網域 (完美解決時序差問題) ---
+            count_ff0 = next_count_ff0;
+            count_ff1 = next_count_ff1;
+            count_ff1_d = next_count_ff1_d;
+
+            bcd0 = next_bcd0;
+            bcd1 = next_bcd1;
+            bcd2 = next_bcd2;
+            bcd3 = next_bcd3;
+
+            scan_div_cnt = next_scan_div_cnt;
+            scan_sel = next_scan_sel;
+            seg_reg = next_seg_reg;
+            dig_reg = next_dig_reg;
+        }
+
+        // ============================================================
+        // 視覺化多工掃描 POV 渲染引擎
+        // ============================================================
+        let povAccumulatedSegments = [127, 127, 127, 127];
+
+        function runMainCycle(now) {
+            let dt = now - lastTime;
+            if (dt > 100) dt = 100; // 預防切換分頁卡頓
+
+            tickAccumulator += dt;
+            const msPerTick = 1000 / targetFreq; // 10kHz
+
+            while (tickAccumulator >= msPerTick) {
+                cpld_hardware_tick();
+                
+                // 記錄在高速掃描(10kHz)下，各個位元驅動時的段碼
+                for (let i = 0; i < 4; i++) {
+                    let targetDig = (~(1 << i) & 0x0F); // Active Low dig0=1110, dig1=1101, dig2=1011, dig3=0111
+                    if (dig_reg === targetDig) {
+                        povAccumulatedSegments[i] = seg_reg;
+                    }
+                }
+                
+                // UI 瞬發脈衝 Blink 倒數
+                if (tickBlinkTimer > 0) {
+                    tickBlinkTimer -= msPerTick;
+                }
+                
+                tickAccumulator -= msPerTick;
+            }
+
+            // 更新 UI 與發光渲染
+            renderBoardUI();
+
+            lastTime = now;
+            requestAnimationFrame(runMainCycle);
+        }
+
+        function renderBoardUI() {
+            // 同步網域觀測
+            document.getElementById("val-ext-clk").innerText = clk;
+            document.getElementById("val-ff0").innerText = `1'b${count_ff0}`;
+            document.getElementById("val-ff1").innerText = `1'b${count_ff1}`;
+            document.getElementById("val-ff1-d").innerText = `1'b${count_ff1_d}`;
+            
+            // 沿訊號脈衝指示 (加入視覺延時閃爍，更具實用性與美學效果)
+            const tickIndicator = document.getElementById("val-count-tick");
+            if (tickBlinkTimer > 0) {
+                tickIndicator.innerText = "1 (偵測到上升沿)";
+                tickIndicator.style.color = "#2ecc71";
+                tickIndicator.style.fontWeight = "bold";
+            } else {
+                tickIndicator.innerText = "0";
+                tickIndicator.style.color = "#7d8da4";
+                tickIndicator.style.fontWeight = "normal";
+            }
+
+            // UFM 內部振盪器閃爍指示
+            const oscDot = document.getElementById("osc-dot");
+            if (scan_div_cnt < SCAN_DIV / 2) {
+                oscDot.classList.add("active");
+            } else {
+                oscDot.classList.remove("active");
+            }
+
+            // BCD 暫存器
+            document.getElementById("reg-bcd3").innerText = bcd3;
+            document.getElementById("reg-bcd2").innerText = bcd2;
+            document.getElementById("reg-bcd1").innerText = bcd1;
+            document.getElementById("reg-bcd0").innerText = bcd0;
+
+            let total_val = `${bcd3}${bcd2}${bcd1}${bcd0}`;
+            document.getElementById("reg-total").innerText = total_val;
+
+            // 實體 Pins
+            document.getElementById("pin-dig").innerText = `4'b${dig_reg.toString(2).padStart(4, '0')}`;
+            document.getElementById("pin-seg").innerText = `7'b${seg_reg.toString(2).padStart(7, '0')}`;
+
+            // 七段顯示器 SVG 發光渲染 (POV 模式)
+            for (let i = 0; i < 4; i++) {
+                drawSegmentGlow(i, povAccumulatedSegments[i]);
+                
+                // COM 指示燈 (共陽極 Active-Low)
+                const isComActive = ((dig_reg & (1 << i)) === 0);
+                const comLed = document.getElementById(`dig${i}-led`);
+                if (isComActive) comLed.classList.add("active");
+                else comLed.classList.remove("active");
+            }
+        }
+
+        // 輔助函式：根據低電位有效位元組，繪製 SVG segments
+        function drawSegmentGlow(digitIdx, segByte) {
+            const segMap = {
+                'sega': (segByte & 64) === 0, // bit 6
+                'segb': (segByte & 32) === 0, // bit 5
+                'segc': (segByte & 16) === 0, // bit 4
+                'segd': (segByte & 8) === 0,  // bit 3
+                'sege': (segByte & 4) === 0,  // bit 2
+                'segf': (segByte & 2) === 0,  // bit 1
+                'segg': (segByte & 1) === 0   // bit 0
+            };
+
+            for (const [segName, isActive] of Object.entries(segMap)) {
+                const el = document.getElementById(`d${digitIdx}-${segName}`);
+                if (isActive) el.classList.add("active");
+                else el.classList.remove("active");
+            }
+        }
+
+        // ============================================================
+        // 外部實體按鍵互動
+        // ============================================================
+        function pressCLK() {
+            clk = 1;
+            document.getElementById("btn-clk").classList.add("pressed");
+        }
+
+        function releaseCLK() {
+            clk = 0;
+            document.getElementById("btn-clk").classList.remove("pressed");
+        }
+
+        function pressReset() {
+            reset = 1;
+            document.getElementById("btn-rst").classList.add("pressed");
+        }
+
+        function releaseReset() {
+            reset = 0;
+            document.getElementById("btn-rst").classList.remove("pressed");
+        }
+
+        // 模擬自動計數發生速度 (除頻脈衝)
+        function setAutoSpeed(hz) {
+            // 如果點擊已啟動的按鈕，則關閉自動生成（回到手動模式）
+            if (autoFreq === hz) {
+                hz = 0;
+            }
+            autoFreq = hz;
+            
+            // UI 按鈕 active 狀態更新
+            document.querySelectorAll(".btn-freq").forEach(btn => btn.classList.remove("active"));
+            
+            if (hz === 0) {
+                clearInterval(autoTimer);
+                autoTimer = null;
+            } else {
+                const activeBtn = document.getElementById(`speed-${hz}`);
+                if (activeBtn) activeBtn.classList.add("active");
+                clearInterval(autoTimer);
+                
+                // 計算自動發送 CLK 的週期 (高低電位變動)
+                const intervalMs = 1000 / (hz * 2); 
+                let clkState = 0;
+                autoTimer = setInterval(() => {
+                    clkState = clkState === 0 ? 1 : 0;
+                    clk = clkState;
+                }, intervalMs);
+            }
+        }
+
+        // 啟動主時脈仿真
+        setAutoSpeed(1000); // 預設 1 kHz 啟動自動計時
+        requestAnimationFrame(runMainCycle);
+    </script>
+</body>
+</html>
